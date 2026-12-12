@@ -7,7 +7,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Teleprompter Camera</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307070d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ff3d71'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-title" content="Teleprompter">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&display=swap">
 <style>
 :root{--bg:#07070d;--glass:rgba(255,255,255,.08);--line:rgba(255,255,255,.14);--text:#f5f5fa;--mute:#a4a4b8;--pink:#ff3d71;--violet:#8b5cf6;--cyan:#22d3ee;--grad:linear-gradient(120deg,var(--pink),var(--violet) 55%,var(--cyan))}
@@ -84,6 +88,11 @@ small{color:var(--mute)}
   footer{grid-column:2;grid-row:1/3;flex-direction:column;padding:6px 0}
   #rec{width:62px;height:62px}#rec b{width:40px;height:40px}#rec.stop b{width:22px;height:22px}
 }
+#permChips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chip{font-size:13px;font-weight:600;padding:5px 12px;border-radius:99px;background:var(--glass);border:1px solid var(--line);color:var(--mute)}
+.chip.ok{border-color:#4ade80;color:#4ade80}
+.chip.bad{border-color:var(--pink);color:#ff8fab}
+#permHelp{max-width:330px;text-align:left;line-height:1.6;white-space:pre-line;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:10px 14px;color:var(--text)}
 </style>
 </head>
 <body>
@@ -104,9 +113,13 @@ small{color:var(--mute)}
     <div id="count" hidden></div>
     <div id="gate">
       <h1>Read your script.<br>Look at the camera.</h1>
-      <p id="gateMsg">Allow camera and microphone to start. Your video stays on your phone and is never uploaded.</p>
-      <button class="primary" id="start">Turn on camera</button>
+      <p id="gateMsg">To record, the app needs your camera for the picture and your microphone for sound. Your video stays on your phone and is never uploaded.</p>
+      <div id="permChips"></div>
+      <small id="permHelp" hidden></small>
+      <button class="primary" id="start">Allow camera &amp; microphone</button>
       <button class="ghost" id="gateScript">Write my script first</button>
+      <button class="ghost install" hidden>Install app</button>
+      <small class="iosHint" hidden>iPhone: tap Share, then Add to Home Screen.</small>
     </div>
   </main>
 
@@ -142,6 +155,8 @@ small{color:var(--mute)}
     <label class="row">Countdown <select id="delay"><option value="0">Off</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
     <label class="row">Video quality <select id="quality"><option value="720">720p (smooth)</option><option value="1080">1080p (sharper)</option></select></label>
     <label class="row">Mirror front camera preview <input type="checkbox" id="mirror"></label>
+    <button class="ghost install" hidden>Install app on this phone</button>
+    <small class="iosHint" hidden>iPhone: tap Share, then Add to Home Screen to install.</small>
     <button class="primary" data-close>Done</button>
   </div>
 </div>
@@ -400,19 +415,20 @@ function startWords(){
 
 /* ---------- camera ---------- */
 async function openCamera(){
-  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){
-    return gateError("This browser can't record here. Open the page in Chrome or Safari using an https link (not as a downloaded file or inside Messenger).");
-  }
+  if(envProblem()) return gateError();
   if(state==="starting") return;
   stopVoice(); stream?.getTracks().forEach(t=>t.stop()); stream=null; state="starting"; buttons();
   const hd=+cfg.quality===1080;
   const video={facingMode:facing,width:{ideal:hd?1920:1280},height:{ideal:hd?1080:720},frameRate:{ideal:30}};
   try{
     try{ stream=await navigator.mediaDevices.getUserMedia({video,audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}) }
-    catch(e){ stream=await navigator.mediaDevices.getUserMedia({video}); toast("Microphone is off, so videos will have no sound.") }
+    catch(e){
+      if(e.name==="NotAllowedError"&&(await permStates()).camera!=="granted") throw e;   // refused: don't ask a second time straight away
+      stream=await navigator.mediaDevices.getUserMedia({video}); toast("Microphone is off, so videos will have no sound.");
+    }
   }catch(e){
     state="idle";
-    return gateError(e.name==="NotAllowedError" ? "Camera permission is blocked. Tap the lock icon beside the address, allow Camera and Microphone, then try again." : "Couldn't open the camera. Close other camera apps and try again.");
+    return gateError(e);
   }
   state="idle";
   stream.getVideoTracks()[0].onended=()=>{            // phone call or another app took the camera
@@ -426,7 +442,68 @@ async function openCamera(){
   cam.srcObject=stream; cam.play().catch(()=>{});
   $("gate").hidden=true; applyCfg(); buttons(); startVoice();
 }
-function gateError(msg){ $("gate").hidden=false; $("gateMsg").textContent=msg; $("start").textContent="Try again"; buttons() }
+/* ---------- camera and microphone permission ---------- */
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+let lastPerm=null, permT=0;
+function envProblem(){                                   // places where the phone can never show the permission box
+  let embedded=false; try{ embedded=window.top!==window.self }catch{ embedded=true }
+  if(embedded||/FBAN|FBAV|FB_IAB|Instagram|Messenger|; wv\)/i.test(navigator.userAgent))
+    return "This looks like a preview or an in-app browser (Facebook, Messenger, a chat app). Those can't ask for the camera. Open the app's link in Chrome, or Safari on iPhone.";
+  if(location.protocol==="file:") return "This file was opened from your phone's storage, so the camera can't be used. Open the app's https link in Chrome instead.";
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia) return "The camera only works on a secure (https) link. Open the app from its https link in Chrome or Safari.";
+  if(!window.MediaRecorder) return "This browser can't record video. Use the latest Chrome on Android, or Safari 14.3 or newer on iPhone.";
+  return "";
+}
+async function permStates(){                             // "granted", "denied" or "prompt" (not asked yet) for each
+  const out={camera:"prompt",microphone:"prompt"};
+  for(const n of ["camera","microphone"]){
+    try{ const s=await navigator.permissions.query({name:n}); out[n]=s.state; s.onchange=permChanged }catch{}
+  }
+  return lastPerm=out;
+}
+function helpText(){
+  if(isIOS) return "To allow it:\n1. Tap aA in the address bar\n2. Tap Website Settings\n3. Set Camera and Microphone to Allow\n4. Come back here and tap the button";
+  if(standalone) return "To allow it in the installed app:\n1. Press and hold the app icon, then tap App info\n2. Tap Permissions\n3. Allow Camera and Microphone\n4. Open the app again";
+  return "To allow it:\n1. Tap the icon at the left of the address bar (a lock or sliders icon)\n2. Tap Permissions\n3. Allow Camera and Microphone\n4. Come back here and tap the button";
+}
+async function renderGate(){
+  const msg=$("gateMsg"), help=$("permHelp"), go=$("start"), env=envProblem();
+  if(env){ msg.textContent=env; $("permChips").textContent=""; help.hidden=true; go.hidden=true; return }
+  go.hidden=false;
+  const st=await permStates(), word={granted:"allowed",denied:"blocked",prompt:"not asked yet"};
+  $("permChips").innerHTML=["camera","microphone"].map(n=>`<span class="chip ${st[n]==="granted"?"ok":st[n]==="denied"?"bad":""}">${n==="camera"?"Camera":"Microphone"}: ${word[st[n]]||st[n]}</span>`).join("");
+  if(st.camera==="denied"){
+    msg.textContent="The camera is blocked for this app, so the phone will not ask again. Allow it in settings:";
+    help.textContent=helpText(); help.hidden=false; go.textContent="Check again";
+  }else if(st.microphone==="denied"){
+    msg.textContent="The microphone is blocked, so videos will have no sound and Voice or Words tracking can't hear you. Allow it in settings, or continue without sound.";
+    help.textContent=helpText(); help.hidden=false; go.textContent="Continue without sound";
+  }else{
+    msg.textContent="To record, the app needs your camera for the picture and your microphone for sound. Your video stays on your phone and is never uploaded.";
+    help.hidden=true; go.textContent="Allow camera & microphone";
+  }
+  return st;
+}
+async function gateError(x){
+  $("gate").hidden=false; buttons();
+  const st=await renderGate();
+  if(!st||st.camera==="denied") return;                  // the screen already explains what to do
+  const name=typeof x==="string"?"":(x&&x.name)||"";
+  $("gateMsg").textContent = typeof x==="string" ? x
+    : name==="NotAllowedError" ? "The phone did not give permission. Tap the button, then choose Allow in the box that appears. If no box appears, the permission may be blocked. See below."
+    : name==="NotFoundError" ? "No camera was found on this device."
+    : "The camera couldn't start. Close other apps that use the camera, then try again.";
+  if(name==="NotAllowedError"){ $("permHelp").textContent=helpText(); $("permHelp").hidden=false }
+  $("start").textContent="Try again";
+}
+function permChanged(){                                  // the person changed the setting: carry on without another tap
+  clearTimeout(permT);
+  permT=setTimeout(async()=>{
+    if(stream||$("gate").hidden) return;
+    const st=await renderGate();
+    if(st&&st.camera==="granted") openCamera();
+  },300);
+}
 
 /* ---------- recording ---------- */
 function buttons(){
@@ -548,7 +625,14 @@ $("again").onclick=()=>{
 addEventListener("beforeunload",e=>{ if(!saved||state==="recording"||state==="paused"){ e.preventDefault(); e.returnValue="" } });
 
 /* ---------- controls ---------- */
-$("start").onclick=openCamera;
+$("start").onclick=async()=>{
+  if(lastPerm?.camera==="denied"){                       // "Check again": maybe it was allowed in settings meanwhile
+    const st=await renderGate(); if(st&&st.camera!=="denied") openCamera();
+    return;
+  }
+  $("gateMsg").textContent="Now choose Allow in the box that appears on your screen.";
+  openCamera();
+};
 $("rec").onclick=()=>state==="idle"?startCountdown():stopRecording();
 $("play").onclick=()=>{
   if(state==="recording") pauseRecording();
@@ -595,6 +679,24 @@ new ResizeObserver(layout).observe($("stage"));
 const first=store.get("tp.script") ?? SAMPLE;
 $("script").value=first; setScript(first); applyCfg(); buttons();
 document.fonts?.ready.then(layout);
+
+/* ---------- install as an app (PWA) ---------- */
+const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+let installEvt=null;
+const showInstall=on=>document.querySelectorAll(".install").forEach(b=>b.hidden=!on);
+addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); installEvt=e; if(!standalone) showInstall(true) });
+document.querySelectorAll(".install").forEach(b=>b.onclick=async()=>{
+  if(!installEvt) return;
+  installEvt.prompt(); try{ await installEvt.userChoice }catch{}
+  installEvt=null; showInstall(false);
+});
+addEventListener("appinstalled",()=>{ installEvt=null; showInstall(false); toast("Installed. Open Teleprompter from your home screen.") });
+if(!standalone&&/iphone|ipad|ipod/i.test(navigator.userAgent)) document.querySelectorAll(".iosHint").forEach(h=>h.hidden=false);
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))
+  addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+
+/* first screen: explain, show what is allowed, and skip straight to the camera when it already is */
+renderGate().then(st=>{ if(st&&st.camera==="granted") openCamera() });
 </script>
 </body>
 </html>
