@@ -92,6 +92,7 @@ small{color:var(--mute)}
 .chip{font-size:13px;font-weight:600;padding:5px 12px;border-radius:99px;background:var(--glass);border:1px solid var(--line);color:var(--mute)}
 .chip.ok{border-color:#4ade80;color:#4ade80}
 .chip.bad{border-color:var(--pink);color:#ff8fab}
+#permDetail{max-width:330px;font-size:12px;overflow-wrap:anywhere}
 #permHelp{max-width:330px;text-align:left;line-height:1.6;white-space:pre-line;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:10px 14px;color:var(--text)}
 </style>
 </head>
@@ -116,6 +117,7 @@ small{color:var(--mute)}
       <p id="gateMsg">To record, the app needs your camera for the picture and your microphone for sound. Your video stays on your phone and is never uploaded.</p>
       <div id="permChips"></div>
       <small id="permHelp" hidden></small>
+      <small id="permDetail" hidden></small>
       <button class="primary" id="start">Allow camera &amp; microphone</button>
       <button class="ghost" id="gateScript">Write my script first</button>
       <button class="ghost install" hidden>Install app</button>
@@ -463,11 +465,13 @@ async function permStates(){                             // "granted", "denied" 
 }
 function helpText(){
   if(isIOS) return "To allow it:\n1. Tap aA in the address bar\n2. Tap Website Settings\n3. Set Camera and Microphone to Allow\n4. Come back here and tap the button";
-  if(standalone) return "To allow it in the installed app:\n1. Press and hold the app icon, then tap App info\n2. Tap Permissions\n3. Allow Camera and Microphone\n4. Open the app again";
-  return "To allow it:\n1. Tap the icon at the left of the address bar (a lock or sliders icon)\n2. Tap Permissions\n3. Allow Camera and Microphone\n4. Come back here and tap the button";
+  if(standalone) return "If the camera is blocked in the installed app:\n1. Tap the small icon at the top of the app, then Permissions, then Reset permissions\n2. Close the app completely and open it again, then tap the button below\n3. Still blocked? Open Android Settings, Apps, Chrome, Permissions, and allow Camera and Microphone\n4. Or open the same link in the Chrome browser and allow it there. The app usually shares that setting";
+  return "To allow it:\n1. Tap the icon at the left of the address bar, then Permissions\n2. Camera and Microphone not listed? Tap Reset permissions and reload the page\n3. Still blocked? Open Android Settings, Apps, Chrome, Permissions, and allow Camera and Microphone\n4. Come back here and tap the button";
 }
+const osHelp="Your phone's own permission for Chrome is off. To fix it:\n1. Open Android Settings, then Apps, then Chrome\n2. Tap Permissions\n3. Set Camera and Microphone to Allow only while using the app\n4. Come back here and tap the button";
 async function renderGate(){
   const msg=$("gateMsg"), help=$("permHelp"), go=$("start"), env=envProblem();
+  $("permDetail").hidden=true;
   if(env){ msg.textContent=env; $("permChips").textContent=""; help.hidden=true; go.hidden=true; return }
   go.hidden=false;
   const st=await permStates(), word={granted:"allowed",denied:"blocked",prompt:"not asked yet"};
@@ -487,8 +491,15 @@ async function renderGate(){
 async function gateError(x){
   $("gate").hidden=false; buttons();
   const st=await renderGate();
-  if(!st||st.camera==="denied") return;                  // the screen already explains what to do
-  const name=typeof x==="string"?"":(x&&x.name)||"";
+  if(!st) return;                                        // places where no box can appear: already explained
+  const err=typeof x==="string"?null:x, name=(err&&err.name)||"", why=(err&&err.message)||"";
+  if(name){ $("permDetail").textContent="Details: "+name+(why?" - "+why:""); $("permDetail").hidden=false }   // the phone's own words
+  if(/by system/i.test(why)){                            // Chrome itself has no camera permission on the phone
+    $("gateMsg").textContent="Chrome does not have permission to use the camera or microphone on this phone.";
+    $("permHelp").textContent=isIOS?helpText():osHelp; $("permHelp").hidden=false; $("start").textContent="Try again";
+    return;
+  }
+  if(st.camera==="denied") return;                       // renderGate already explained how to allow it
   $("gateMsg").textContent = typeof x==="string" ? x
     : name==="NotAllowedError" ? "The phone did not give permission. Tap the button, then choose Allow in the box that appears. If no box appears, the permission may be blocked. See below."
     : name==="NotFoundError" ? "No camera was found on this device."
@@ -626,11 +637,10 @@ addEventListener("beforeunload",e=>{ if(!saved||state==="recording"||state==="pa
 
 /* ---------- controls ---------- */
 $("start").onclick=async()=>{
-  if(lastPerm?.camera==="denied"){                       // "Check again": maybe it was allowed in settings meanwhile
-    const st=await renderGate(); if(st&&st.camera!=="denied") openCamera();
-    return;
-  }
-  $("gateMsg").textContent="Now choose Allow in the box that appears on your screen.";
+  if(lastPerm?.camera==="denied"){                       // "Check again": re-read the setting, then try the camera anyway in case the phone reported it wrongly
+    await renderGate();
+    $("gateMsg").textContent="Trying the camera…";
+  }else $("gateMsg").textContent="Now choose Allow in the box that appears on your screen.";
   openCamera();
 };
 $("rec").onclick=()=>state==="idle"?startCountdown():stopRecording();
