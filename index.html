@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07070d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Teleprompter Camera</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307070d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ff3d71'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&display=swap">
+<style>
+:root{--bg:#07070d;--glass:rgba(255,255,255,.08);--line:rgba(255,255,255,.14);--text:#f5f5fa;--mute:#a4a4b8;--pink:#ff3d71;--violet:#8b5cf6;--cyan:#22d3ee;--grad:linear-gradient(120deg,var(--pink),var(--violet) 55%,var(--cyan))}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Hind Siliguri",system-ui,sans-serif}
+body{background:radial-gradient(60% 40% at 0 0,rgba(139,92,246,.28),transparent),radial-gradient(60% 40% at 100% 100%,rgba(34,211,238,.18),transparent),var(--bg)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button:disabled{opacity:.3;cursor:default}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}
+.brand{font-weight:700;font-size:17px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
+.ratios{display:flex;background:var(--glass);border:1px solid var(--line);border-radius:99px;padding:3px}
+.ratios button{font-size:13px;padding:5px 10px;border-radius:99px;color:var(--mute)}
+.ratios button.on{background:var(--grad);color:#fff;font-weight:700}
+.icon{width:40px;height:40px;border-radius:50%;background:var(--glass);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+#stage{position:relative;overflow:hidden;display:grid;place-items:center;margin:0 8px}
+#frame{position:relative;overflow:hidden;border-radius:22px;background:#111119;box-shadow:0 0 0 1px var(--line),0 0 40px rgba(139,92,246,.25)}
+#cam{width:100%;height:100%;object-fit:cover;display:block}
+#cam.mirror{transform:scaleX(-1)}
+#prompter{position:absolute;top:8px;left:8px;right:8px;height:42%;border-radius:18px;overflow:hidden;background:rgba(5,5,12,var(--dim,.5));border:1px solid var(--line);touch-action:none;cursor:grab;z-index:2}
+#mask{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 80%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 80%,transparent)}
+#text{position:absolute;left:16px;right:16px;top:22%;white-space:pre-wrap;overflow-wrap:break-word;text-align:center;font-weight:600;font-size:28px;line-height:1.55;text-shadow:0 2px 6px #000;will-change:transform}
+#guide{position:absolute;left:0;top:calc(22% + .3em);width:5px;height:1.1em;font-size:28px;background:var(--grad);border-radius:0 6px 6px 0;box-shadow:0 0 14px var(--pink)}
+#speedbar{position:absolute;right:16px;z-index:3;display:flex;align-items:center;gap:2px;background:rgba(5,5,12,.7);border:1px solid var(--line);border-radius:99px;padding:2px}
+#speedbar button{width:34px;height:30px;font-size:20px;line-height:1}
+#speedbar span{font-size:12px;min-width:58px;text-align:center;color:var(--mute)}
+#speedbar #voiceBtn{position:relative;width:auto;display:flex;align-items:center;gap:5px;padding:0 12px 2px 10px;font-size:13px;font-weight:700;border-radius:99px;overflow:hidden;margin-right:4px;background:var(--glass)}
+#voiceBtn svg{width:16px;height:16px}
+#speedbar #voiceBtn span{min-width:0;color:inherit}
+#voiceBtn.on{background:linear-gradient(120deg,var(--pink),var(--violet))!important}
+#level{position:absolute;left:12px;right:12px;bottom:2px;height:3px;border-radius:3px;background:#fff;opacity:.6;transform:scaleX(0);transform-origin:left}
+#voiceBtn.hearing #level{background:#4ade80;opacity:1}
+#text .w{transition:opacity .3s}
+#text.track .w.done{opacity:.35}
+#text.track .w.now{color:#fff;background:rgba(255,61,113,.34);box-shadow:0 0 0 3px rgba(255,61,113,.34);border-radius:6px}
+#warn{background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.5);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.45}
+#badge{position:absolute;bottom:12px;left:12px;z-index:3;display:flex;align-items:center;gap:7px;background:rgba(5,5,12,.7);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+#badge i{width:9px;height:9px;border-radius:50%;background:var(--pink);animation:blink 1s infinite}
+#badge.paused i{animation:none;background:#fbbf24}
+@keyframes blink{50%{opacity:.2}}
+#count{position:absolute;inset:0;z-index:4;display:grid;place-items:center;font-size:130px;font-weight:700;text-shadow:0 0 40px var(--violet),0 4px 20px #000;pointer-events:none}
+#gate{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:28px;background:var(--bg);border-radius:22px}
+#gate h1{font-size:26px;line-height:1.25}
+#gate p{color:var(--mute);max-width:320px;line-height:1.5}
+.primary{background:var(--grad);color:#fff;font-weight:700;border-radius:99px;padding:13px 26px;box-shadow:0 8px 28px rgba(139,92,246,.45)}
+.ghost{background:var(--glass);border:1px solid var(--line);border-radius:99px;padding:12px 20px;font-weight:600}
+footer{display:flex;align-items:center;justify-content:space-around;padding:10px 6px 14px}
+.tool{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:var(--mute);min-width:58px}
+.tool svg{color:var(--text)}
+#rec{width:74px;height:74px;border-radius:50%;padding:4px;background:var(--grad);flex:none;box-shadow:0 0 28px rgba(255,61,113,.45)}
+#rec span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:var(--bg)}
+#rec b{width:50px;height:50px;border-radius:50%;background:var(--pink);transition:.2s}
+#rec.stop b{width:28px;height:28px;border-radius:8px}
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.panel{width:100%;max-width:560px;max-height:88%;overflow:auto;background:#12121c;border:1px solid var(--line);border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+.panel h2{font-size:19px}
+textarea{width:100%;height:42vh;resize:none;background:#0a0a12;color:var(--text);border:1px solid var(--line);border-radius:14px;padding:14px;font:500 17px/1.6 "Hind Siliguri",system-ui,sans-serif}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px}
+input[type=range]{width:100%;accent-color:var(--violet);height:28px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--violet)}
+select{background:#0a0a12;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
+small{color:var(--mute)}
+#review{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom))}
+#review video{flex:1;min-height:0;width:100%;border-radius:18px;background:#000}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:30;background:#1d1d2b;border:1px solid var(--line);border-radius:14px;padding:10px 16px;font-size:14px;width:max-content;max-width:90%;text-align:center}
+@media (orientation:landscape) and (max-height:600px){
+  #app{grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr) 92px}
+  header{padding:6px 12px}#stage{margin:0 0 6px 8px}
+  footer{grid-column:2;grid-row:1/3;flex-direction:column;padding:6px 0}
+  #rec{width:62px;height:62px}#rec b{width:40px;height:40px}#rec.stop b{width:22px;height:22px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">Teleprompter</div>
+    <div class="ratios" role="group" aria-label="Video shape">
+      <button data-r="9:16">9:16</button><button data-r="1:1">1:1</button><button data-r="16:9">16:9</button>
+    </div>
+    <button class="icon" id="flip" aria-label="Switch camera" disabled><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5l3 3M21 3v6h-6M21 13a9 9 0 0 1-15 5l-3-3M3 21v-6h6"/></svg></button>
+  </header>
+
+  <main id="stage">
+    <div id="frame"><video id="cam" autoplay muted playsinline></video></div>
+    <div id="prompter" aria-label="Script. Tap to play or pause, drag to move."><div id="mask"><div id="text"></div></div><div id="guide"></div></div>
+    <div id="speedbar"><button id="voiceBtn" aria-pressed="false" aria-label="Voice tracking"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="trackLabel">Voice</span><i id="level"></i></button><button id="slower" aria-label="Slower">−</button><span id="wpmNow"></span><button id="faster" aria-label="Faster">+</button></div>
+    <div id="badge" hidden><i></i><span id="time">00:00</span></div>
+    <div id="count" hidden></div>
+    <div id="gate">
+      <h1>Read your script.<br>Look at the camera.</h1>
+      <p id="gateMsg">Allow camera and microphone to start. Your video stays on your phone and is never uploaded.</p>
+      <button class="primary" id="start">Turn on camera</button>
+      <button class="ghost" id="gateScript">Write my script first</button>
+    </div>
+  </main>
+
+  <footer>
+    <button class="tool" id="scriptBtn"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 11h6M9 15h6"/></svg>Script</button>
+    <button class="tool" id="top"><svg viewBox="0 0 24 24"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg>To top</button>
+    <button id="rec" aria-label="Record" disabled><span><b></b></span></button>
+    <button class="tool" id="play"><svg viewBox="0 0 24 24"><path id="playIcon" d="M7 4l13 8-13 8z"/></svg><span id="playLabel">Practice</span></button>
+    <button class="tool" id="setBtn"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4"/></svg>Settings</button>
+  </footer>
+</div>
+
+<div class="sheet" id="scriptSheet" hidden>
+  <div class="panel">
+    <div class="row"><h2>Your script</h2><small id="stats"></small></div>
+    <textarea id="script" placeholder="এখানে আপনার স্ক্রিপ্ট লিখুন বা পেস্ট করুন…"></textarea>
+    <div class="row"><button class="ghost" id="clear">Clear</button><button class="primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="setSheet" hidden>
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="row">Tracking <select id="track"><option value="off">Off</option><option value="voice">Voice</option><option value="words">Words</option></select></label>
+    <small>Off: fixed speed. Voice: moves while you speak. Words: follows the exact words you read.</small>
+    <label class="row">Speech language <select id="lang"><option value="bn-BD">বাংলা</option><option value="en-US">English</option></select></label>
+    <small>Words mode needs internet: Chrome sends what you say to Google to turn it into text. Your video always stays on your phone.</small>
+    <label class="field"><span class="row">Mic sensitivity (Voice mode) <small id="vSens"></small></span><input type="range" id="sens" min="1" max="10" step="1"><small>Moves when you are silent? Lower it. Doesn't move when you speak? Raise it.</small></label>
+    <label class="field"><span class="row">Reading speed <small id="vWpm"></small></span><input type="range" id="wpm" min="50" max="240" step="5"></label>
+    <label class="field"><span class="row">Text size <small id="vSize"></small></span><input type="range" id="size" min="18" max="56" step="2"></label>
+    <label class="field"><span class="row">Script box height <small id="vBox"></small></span><input type="range" id="box" min="22" max="75" step="1"></label>
+    <label class="field"><span class="row">Box darkness <small id="vDim"></small></span><input type="range" id="dim" min="0" max="90" step="5"></label>
+    <label class="row">Countdown <select id="delay"><option value="0">Off</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label>
+    <label class="row">Video quality <select id="quality"><option value="720">720p (smooth)</option><option value="1080">1080p (sharper)</option></select></label>
+    <label class="row">Mirror front camera preview <input type="checkbox" id="mirror"></label>
+    <button class="primary" data-close>Done</button>
+  </div>
+</div>
+
+<div id="review" hidden>
+  <div class="row"><h2>Your video</h2><small id="info"></small></div>
+  <div id="warn" role="alert" hidden></div>
+  <video id="result" controls playsinline></video>
+  <div class="actions">
+    <button class="primary" id="save">Save to phone</button>
+    <button class="ghost" id="share">Share</button>
+    <button class="ghost" id="again">Record again</button>
+  </div>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const SAMPLE = "আসসালামু আলাইকুম, বন্ধুরা!\n\nএটা আপনার টেলিপ্রম্পটার। লেখা ধীরে ধীরে উপরে উঠবে, আর আপনি ক্যামেরার দিকে তাকিয়ে পড়বেন।\n\nVoice বোতামে ট্যাপ করে Voice বা Words বেছে নিন। Words মোডে আপনি যে শব্দ পড়ছেন, লেখা ঠিক সেই জায়গায় যাবে।\n\nথামাতে বা আবার চালাতে লেখার উপর একবার ট্যাপ করুন।\n\nনিজের স্ক্রিপ্ট দিতে নিচের Script বোতাম চাপুন।";
+const store = {
+  get(k){ try { return localStorage.getItem(k) } catch { return null } },
+  set(k,v){ try { localStorage.setItem(k,v) } catch {} }
+};
+const cfg = {wpm:110,size:28,box:42,dim:50,delay:3,quality:720,mirror:true,ratio:"9:16",track:"off",lang:"bn-BD",sens:6};
+try { Object.assign(cfg, JSON.parse(store.get("tp.cfg")) || {}) } catch {}
+if(cfg.voice && cfg.track==="off") cfg.track="voice";   // settings saved by the earlier version
+delete cfg.voice;
+const saveCfg = () => store.set("tp.cfg", JSON.stringify(cfg));
+
+const cam = $("cam"), textEl = $("text"), prompter = $("prompter");
+let stream = null, facing = "user", state = "idle";          // idle | starting | counting | recording | paused | stopping
+let pos = 0, scrolling = false, scrollRaf = 0, last = 0;
+let recorder = null, chunks = [], drawRaf = 0, canvasStream = null, countTimer = 0;
+let elapsed = 0, resumedAt = 0, clock = 0, wake = null;
+let blob = null, blobUrl = "", fileName = "", saved = true;
+const badTypes = new Set();
+
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(t._h); t._h=setTimeout(()=>t.hidden=true,3500) }
+
+/* ---------- layout ---------- */
+const ratioValue = () => { const [a,b]=cfg.ratio.split(":").map(Number); return a/b };
+function layout(){
+  const s=$("stage"), W=s.clientWidth, H=s.clientHeight, r=ratioValue();
+  let w=W, h=W/r; if(h>H){ h=H; w=H*r }
+  $("frame").style.width=w+"px"; $("frame").style.height=h+"px";
+  const short=H<400;                                   // landscape phones need a taller box
+  prompter.style.height=(short?Math.min(78,cfg.box*1.6):cfg.box)+"%";
+  $("speedbar").style.top=(prompter.offsetTop+prompter.offsetHeight+8)+"px";
+  measure(); if(cfg.track==="words") pos=Math.min(maxPos(),toks[curTok()]?.top||0);
+  move(0);
+}
+function applyCfg(){
+  textEl.style.fontSize=$("guide").style.fontSize=cfg.size+"px";
+  prompter.style.setProperty("--dim",cfg.dim/100);
+  cam.classList.toggle("mirror", cfg.mirror && facing==="user");
+  document.querySelectorAll("[data-r]").forEach(b=>b.classList.toggle("on",b.dataset.r===cfg.ratio));
+  $("wpmNow").textContent=cfg.wpm+" wpm";
+  $("vWpm").textContent=cfg.wpm+" words/min"; $("vSize").textContent=cfg.size+" px";
+  $("vBox").textContent=cfg.box+"%"; $("vDim").textContent=cfg.dim+"%";
+  for(const k of ["wpm","size","box","dim","delay","quality","sens"]) $(k).value=cfg[k];
+  $("mirror").checked=cfg.mirror;
+  $("track").value=cfg.track; $("lang").value=cfg.lang; $("vSens").textContent=cfg.sens+" / 10";
+  const trackOn=cfg.track!=="off", wordsOn=cfg.track==="words";
+  $("voiceBtn").classList.toggle("on",trackOn); $("voiceBtn").setAttribute("aria-pressed",trackOn);
+  $("voiceBtn").setAttribute("aria-label","Tracking mode: "+cfg.track);
+  $("trackLabel").textContent={off:"Off",voice:"Voice",words:"Words"}[cfg.track];
+  $("slower").hidden=$("faster").hidden=$("wpmNow").hidden=wordsOn;      // speed buttons make no sense when the words set the pace
+  textEl.classList.toggle("track",wordsOn);
+  layout(); stats();
+}
+
+/* ---------- script and scrolling ---------- */
+let toks=[], mt=[], mc=0, painted=0;            // toks: every word of the script; mt: those with letters; mc: next word to read
+let recog=null, recGen=0, wordsLive=false, netFails=0, lastMatch=0, speakFrom=0, stuckWarned=false;
+let recogHits=0, peak=-120, micLost=false;
+const words = () => toks.length;
+const curTok = () => mc<mt.length ? mt[mc] : toks.length-1;
+function norm(s){ return s.normalize("NFC").toLowerCase().replace(/[‌‍]/g,"").replace(/[^\p{L}\p{N}\p{M}]/gu,"") }
+function measure(){ for(const t of toks) t.top=t.el.offsetTop }
+function paintWords(full){
+  if(cfg.track!=="words"){ if(full) for(const t of toks) t.el.className="w"; return }
+  const c=mc<mt.length?mt[mc]:toks.length;
+  const a=full?0:Math.max(0,Math.min(c,painted)-1), b=full?toks.length-1:Math.min(toks.length-1,Math.max(c,painted));
+  for(let i=a;i<=b;i++) toks[i].el.className=i<c?"w done":i===c?"w now":"w";
+  painted=c;
+}
+function resync(){ let j=0; while(j<mt.length&&toks[mt[j]].top<pos-4) j++; mc=j; paintWords(true) }   // cursor = first word at the reading line
+function jump(p){ pos=p; move(0); resync() }
+const maxPos = () => Math.max(0, textEl.offsetHeight - cfg.size*1.55);
+function move(delta){ pos=Math.min(maxPos(),Math.max(0,pos+delta)); textEl.style.transform=`translateY(${-pos}px)` }
+function stats(){
+  const n=words(), sec=Math.round(n/cfg.wpm*60);
+  $("stats").textContent=`${n} words · about ${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`;
+}
+function setScript(v){
+  const src=v.trim()?v:"Tap Script to add your text.";
+  textEl.textContent=""; toks=[]; mt=[];
+  for(const m of src.matchAll(/(\s+)|(\S+)/g)){
+    if(m[1]) textEl.append(m[1]);
+    else{
+      const el=document.createElement("span"); el.className="w"; el.textContent=m[2]; textEl.append(el);
+      const n=norm(m[2]); toks.push({el,n,top:0}); if(n) mt.push(toks.length-1);
+    }
+  }
+  mc=0; painted=0; measure(); pos=0; move(0); stats(); paintWords(true);
+}
+function tick(t){
+  if(!scrolling) return;
+  const dt=Math.min(.1,Math.max(0,(t-last)/1000)); last=t;
+  if(cfg.track==="words"&&wordsLive){                   // the words you say set the position
+    const target=Math.min(maxPos(),toks[curTok()]?.top||0);
+    if(!drag) move((target-pos)*Math.min(1,dt*5));
+    if(speaking){ speakFrom||=t; if(!stuckWarned&&t-Math.max(speakFrom,lastMatch)>8000){ stuckWarned=true; toast("Can't catch your words. Check the language in Settings, or switch to Voice mode.") } }
+    else speakFrom=0;
+    if(mc>=mt.length&&Math.abs(target-pos)<1) return setScroll(false);
+    scrollRaf=requestAnimationFrame(tick); return;
+  }
+  const duration=Math.max(1,words()/cfg.wpm*60);
+  if(audio?.ctx.state==="running") flow+=((speaking?1:0)-flow)*Math.min(1,dt*7);   // ease in and out with your voice
+  else flow=1;
+  move(textEl.offsetHeight/duration*dt*flow);
+  if(pos>=maxPos()) return setScroll(false);
+  scrollRaf=requestAnimationFrame(tick);
+}
+function setScroll(on){
+  cancelAnimationFrame(scrollRaf);
+  if(on && (pos>=maxPos()-1 || (cfg.track==="words"&&mc>=mt.length))) jump(0);
+  scrolling=on; flow=0;
+  if(on) startWords(); else stopWords();
+  if(on){ last=performance.now(); scrollRaf=requestAnimationFrame(tick) }
+  buttons();
+}
+let drag=null;
+prompter.addEventListener("pointerdown",e=>{ drag={y:e.clientY,moved:0}; prompter.setPointerCapture(e.pointerId) });
+prompter.addEventListener("pointermove",e=>{ if(!drag) return; const d=drag.y-e.clientY; drag.y=e.clientY; drag.moved+=Math.abs(d); move(d) });
+prompter.addEventListener("pointerup",()=>{ if(drag){ if(drag.moved<8) setScroll(!scrolling); else resync() } drag=null });
+prompter.addEventListener("pointercancel",()=>drag=null);
+
+/* ---------- voice tracking: listens on the phone itself, nothing is sent anywhere ---------- */
+let audio=null, speaking=false, flow=0;
+function showLevel(v){ $("level").style.transform=`scaleX(${v.toFixed(2)})`; $("voiceBtn").classList.toggle("hearing",speaking) }
+function stopVoice(){
+  if(audio){ cancelAnimationFrame(audio.raf); audio.ctx.close().catch(()=>{}); audio=null }
+  speaking=false; showLevel(0);
+}
+function startVoice(){
+  stopVoice();
+  if(cfg.track==="off"||!stream) return;
+  const track=stream.getAudioTracks()[0], AC=window.AudioContext||window.webkitAudioContext;
+  if(!track||!AC) return toast("No microphone, so the text scrolls at a fixed speed.");
+  const ctx=new AC(), src=ctx.createMediaStreamSource(new MediaStream([track]));
+  const low=ctx.createBiquadFilter(); low.type="highpass"; low.frequency.value=150;     // cut fan and traffic rumble
+  const high=ctx.createBiquadFilter(); high.type="lowpass"; high.frequency.value=3800;
+  const analyser=ctx.createAnalyser(); analyser.fftSize=1024;
+  src.connect(low).connect(high).connect(analyser);
+  ctx.resume().catch(()=>{});
+  const a=audio={ctx,src,data:new Float32Array(analyser.fftSize),floor:-60,since:0,heard:-1e9,prev:performance.now(),raf:0};
+  const listen=()=>{
+    const now=performance.now(), dt=Math.min(.1,(now-a.prev)/1000); a.prev=now;
+    analyser.getFloatTimeDomainData(a.data);
+    let sum=0; for(const v of a.data) sum+=v*v;
+    const db=10*Math.log10(sum/a.data.length+1e-10);
+    // background noise level: drops quickly, rises slowly
+    a.floor=db<a.floor ? a.floor+(db-a.floor)*Math.min(1,dt*8) : Math.min(-30,a.floor+dt*1.5);
+    if(db>Math.max(a.floor+22-cfg.sens*1.8, -34-cfg.sens*2.6)){ a.since||=now; if(now-a.since>60) a.heard=now }
+    else a.since=0;
+    speaking=now-a.heard<700;                      // short gaps between words don't stop the text
+    if(state==="recording"||state==="paused") peak=Math.max(peak,db);
+    showLevel(Math.min(1,Math.max(0,(db+70)/50)));
+    a.raf=requestAnimationFrame(listen);
+  };
+  listen();
+}
+function setTrack(m){
+  cfg.track=m; saveCfg(); applyCfg(); startVoice(); paintWords(true);
+  if(m==="words"){
+    resync();
+    toast((window.SpeechRecognition||window.webkitSpeechRecognition) ? "Words mode: press Practice or Record, then read your script." : "This browser can't follow words, so it will follow your voice.");
+    if(scrolling) startWords();
+  }else{
+    stopWords();
+    toast(m==="voice" ? "Voice mode: the text moves while you speak." : "Tracking off: the text scrolls at a fixed speed.");
+  }
+}
+addEventListener("pointerdown",()=>{ if(audio&&audio.ctx.state!=="running") audio.ctx.resume().catch(()=>{}) },true);
+
+/* ---------- word tracking: the browser's speech recognition, matched against your script ---------- */
+function lev(a,b){
+  const m=a.length, n=b.length; let p=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){ const q=[i]; for(let j=1;j<=n;j++) q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=q }
+  return p[n];
+}
+function sim(a,b){                                       // 1 = same word, 0 = different; forgives small recognition errors
+  if(a===b) return 1;
+  if(a.length<3||b.length<3) return 0;
+  const r=1-lev(a,b)/Math.max(a.length,b.length);
+  return r>=.6 ? r : 0;
+}
+function locate(tail){                                   // tail = the last few words the recogniser heard
+  const n=tail.length; let best=null;
+  const lo=Math.max(0,mc-6), hi=Math.min(mt.length-1,mc+45);
+  for(let j=lo;j<=hi;j++){
+    let s=0, hits=0, long=false;
+    for(let k=0;k<n&&j-k>=0;k++){
+      const x=sim(tail[n-1-k],toks[mt[j-k]].n);
+      if(x){ s+=x; hits++; if(tail[n-1-k].length>=3) long=true }
+    }
+    if(!hits||!long) continue;
+    s-=.015*Math.abs(j+1-mc);                            // prefer the place you are expected to be
+    if(!best||s>best.s) best={j,s,hits};
+  }
+  if(!best) return false;
+  const back=best.j+1<mc-1, near=Math.abs(best.j+1-mc)<=8;
+  const ok = back ? best.hits>=3&&best.s>=2.2 : best.hits>=2 ? best.s>=1.4 : best.s>=.9&&near;
+  if(!ok) return false;
+  mc=best.j+1; lastMatch=performance.now(); paintWords(); return true;
+}
+function stopWords(){
+  wordsLive=false; recGen++;
+  try{ recog?.abort() }catch{}
+  recog=null;
+}
+function giveUp(why){
+  stopWords();
+  toast(({network:"Word tracking needs internet. Following your voice instead.","language-not-supported":"This phone can't recognise that language. Following your voice instead."})[why] || "Speech recognition is blocked. Following your voice instead.");
+}
+function startWords(){
+  stopWords();
+  if(cfg.track!=="words") return;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) return toast("This browser can't follow words. Following your voice instead.");
+  wordsLive=true; netFails=0; stuckWarned=false; speakFrom=0; lastMatch=performance.now();
+  const gen=++recGen;
+  const run=()=>{                                        // phones end a session after a few seconds of silence, so start a fresh one
+    if(gen!==recGen) return;
+    const r=new SR(); recog=r;
+    r.lang=cfg.lang; r.continuous=true; r.interimResults=true; r.maxAlternatives=1;
+    r.onresult=e=>{
+      if(gen!==recGen) return;
+      const last=e.results[e.results.length-1]; if(!last) return;
+      const w=(last[0]?.transcript||"").trim().split(/\s+/).map(norm).filter(Boolean);
+      if(!w.length) return;
+      netFails=0; if(state==="recording") recogHits++;
+      locate(w.slice(-5));
+    };
+    r.onerror=e=>{
+      if(gen!==recGen) return;
+      if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="language-not-supported") giveUp(e.error);
+      else if(e.error==="network"&&++netFails>=3) giveUp("network");
+    };
+    r.onend=()=>{ if(gen===recGen) setTimeout(run,300) };
+    try{ r.start() }catch{ giveUp("start") }
+  };
+  run();
+}
+
+/* ---------- camera ---------- */
+async function openCamera(){
+  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){
+    return gateError("This browser can't record here. Open the page in Chrome or Safari using an https link (not as a downloaded file or inside Messenger).");
+  }
+  if(state==="starting") return;
+  stopVoice(); stream?.getTracks().forEach(t=>t.stop()); stream=null; state="starting"; buttons();
+  const hd=+cfg.quality===1080;
+  const video={facingMode:facing,width:{ideal:hd?1920:1280},height:{ideal:hd?1080:720},frameRate:{ideal:30}};
+  try{
+    try{ stream=await navigator.mediaDevices.getUserMedia({video,audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}) }
+    catch(e){ stream=await navigator.mediaDevices.getUserMedia({video}); toast("Microphone is off, so videos will have no sound.") }
+  }catch(e){
+    state="idle";
+    return gateError(e.name==="NotAllowedError" ? "Camera permission is blocked. Tap the lock icon beside the address, allow Camera and Microphone, then try again." : "Couldn't open the camera. Close other camera apps and try again.");
+  }
+  state="idle";
+  stream.getVideoTracks()[0].onended=()=>{            // phone call or another app took the camera
+    stopRecording(); stopVoice(); stopWords(); stream?.getTracks().forEach(t=>t.stop()); stream=null;
+    gateError("The camera stopped. Turn it on again.");
+  };
+  const at=stream.getAudioTracks()[0];
+  if(at) at.onmute=()=>{                              // some phones silence the mic while speech recognition runs
+    if((state==="recording"||state==="paused")&&cfg.track==="words"){ micLost=true; toast("Speech recognition took the microphone. This video may have no sound.") }
+  };
+  cam.srcObject=stream; cam.play().catch(()=>{});
+  $("gate").hidden=true; applyCfg(); buttons(); startVoice();
+}
+function gateError(msg){ $("gate").hidden=false; $("gateMsg").textContent=msg; $("start").textContent="Try again"; buttons() }
+
+/* ---------- recording ---------- */
+function buttons(){
+  const busy=state!=="idle", live=state==="recording"||state==="paused";
+  $("rec").disabled=!stream||state==="starting"||state==="stopping";
+  $("rec").classList.toggle("stop",busy);
+  $("rec").setAttribute("aria-label",busy?"Stop":"Record");
+  $("flip").disabled=!stream||busy;
+  for(const id of ["scriptBtn","setBtn"]) $(id).disabled=busy;
+  document.querySelectorAll("[data-r]").forEach(b=>b.disabled=busy);
+  const running = live ? state==="recording" : scrolling;
+  $("playIcon").setAttribute("d",running?"M8 5v14M16 5v14":"M7 4l13 8-13 8z");
+  $("playLabel").textContent=live?(running?"Pause":"Resume"):(running?"Pause":"Practice");
+}
+function startCountdown(){
+  setScroll(false); jump(0);
+  let n=+cfg.delay;
+  if(!n) return startRecording();
+  state="counting"; buttons();
+  const step=()=>{
+    if(n===0){ $("count").hidden=true; return startRecording() }
+    $("count").hidden=false; $("count").textContent=n--; countTimer=setTimeout(step,1000);
+  };
+  step();
+}
+function cropRect(vw,vh,r){
+  let w=vw, h=vw/r; if(h>vh){ h=vh; w=vh*r }
+  w=Math.floor(w/2)*2; h=Math.floor(h/2)*2;
+  return {x:(vw-w)/2,y:(vh-h)/2,w,h};
+}
+function buildOutput(){
+  const vw=cam.videoWidth, vh=cam.videoHeight, c=cropRect(vw,vh,ratioValue());
+  if(vw-c.w<=2 && vh-c.h<=2) return {out:stream,w:vw,h:vh};
+  const canvas=document.createElement("canvas"); canvas.width=c.w; canvas.height=c.h;
+  const g=canvas.getContext("2d",{alpha:false});
+  const draw=()=>{
+    const n=cropRect(cam.videoWidth,cam.videoHeight,c.w/c.h);
+    g.drawImage(cam,n.x,n.y,n.w,n.h,0,0,c.w,c.h);
+    drawRaf=requestAnimationFrame(draw);
+  };
+  draw();
+  canvasStream=canvas.captureStream(30);
+  return {out:new MediaStream([...canvasStream.getVideoTracks(),...stream.getAudioTracks()]),w:c.w,h:c.h};
+}
+function pickType(){
+  return ["video/mp4;codecs=avc1.640028,mp4a.40.2","video/mp4;codecs=avc1,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"]
+    .find(t=>!badTypes.has(t)&&MediaRecorder.isTypeSupported(t)) || "";
+}
+function stopDrawing(){ cancelAnimationFrame(drawRaf); canvasStream?.getTracks().forEach(t=>t.stop()); canvasStream=null }
+function startRecording(){
+  if(!cam.videoWidth){ state="idle"; buttons(); return toast("Camera is still starting. Try again.") }
+  const type=pickType();
+  let size;
+  try{
+    const o=buildOutput(); size=`${o.w}×${o.h}`;
+    recorder=new MediaRecorder(o.out,{mimeType:type||undefined,videoBitsPerSecond:+cfg.quality===1080?8e6:5e6,audioBitsPerSecond:128e3});
+    chunks=[];
+    recorder.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data) };
+    recorder.onerror=()=>{ badTypes.add(type); toast("Recording hit an error and stopped."); stopRecording() };
+    recorder.onstop=()=>finish(size);
+    recorder.start(1000);
+  }catch(e){
+    stopDrawing(); badTypes.add(type); state="idle"; buttons(); return toast("Couldn't start recording. Tap record again.");
+  }
+  state="recording"; elapsed=0; resumedAt=performance.now(); recogHits=0; peak=-120; micLost=false;
+  $("badge").hidden=false; $("badge").classList.remove("paused"); updateClock(); clock=setInterval(updateClock,250);
+  lockScreen(); setScroll(true);
+}
+function updateClock(){
+  const s=Math.floor((elapsed+(state==="recording"?performance.now()-resumedAt:0))/1000);
+  $("time").textContent=`${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+}
+function pauseRecording(){
+  if(state!=="recording") return;
+  recorder.pause(); elapsed+=performance.now()-resumedAt; state="paused"; $("badge").classList.add("paused"); setScroll(false);
+}
+function resumeRecording(){
+  recorder.resume(); resumedAt=performance.now(); state="recording"; $("badge").classList.remove("paused"); setScroll(true);
+}
+function stopRecording(){
+  if(state==="counting"){ clearTimeout(countTimer); $("count").hidden=true; state="idle"; return buttons() }
+  if(state!=="recording"&&state!=="paused") return;
+  updateClock(); state="stopping"; clearInterval(clock); setScroll(false);
+  if(recorder.state!=="inactive") recorder.stop();
+}
+function finish(size){
+  stopDrawing(); clearInterval(clock); setScroll(false);
+  state="idle"; $("badge").hidden=true; wake?.release().catch(()=>{}); wake=null; buttons();
+  if(!chunks.length) return toast("Nothing was recorded. Tap record to try again.");
+  const type=recorder.mimeType||chunks[0].type||"video/webm", ext=type.includes("mp4")?"mp4":"webm";
+  blob=new Blob(chunks,{type:type.split(";")[0]});
+  const d=new Date(), p=n=>String(n).padStart(2,"0");
+  fileName=`teleprompter-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+  URL.revokeObjectURL(blobUrl); blobUrl=URL.createObjectURL(blob); saved=false;
+  $("result").src=blobUrl;
+  $("info").textContent=`${size} · ${ext.toUpperCase()} · ${(blob.size/1048576).toFixed(1)} MB`;
+  $("share").hidden=!navigator.canShare?.({files:[new File([blob],fileName,{type:blob.type})]});
+  const noSound=cfg.track==="words"&&(micLost||(recogHits>=3&&peak<-50));   // it heard you talk, but the recording stayed silent
+  $("warn").hidden=!noSound;
+  if(noSound) $("warn").textContent="⚠ This video may have no sound. Your phone can't use the microphone for word tracking and recording at the same time. Open Settings, set Tracking to Voice, and record again.";
+  resetAgain(); $("review").hidden=false;
+}
+async function lockScreen(){ try{ wake=await navigator.wakeLock?.request("screen") }catch{} }
+
+/* ---------- review ---------- */
+$("save").onclick=()=>{
+  const a=document.createElement("a"); a.href=blobUrl; a.download=fileName; document.body.append(a); a.click(); a.remove();
+  saved=true; resetAgain(); toast("Download started. Check your Downloads folder.");
+};
+$("share").onclick=async()=>{
+  try{ await navigator.share({files:[new File([blob],fileName,{type:blob.type})]}); saved=true; resetAgain() }catch{}
+};
+let armed=false;
+function resetAgain(){ armed=false; $("again").textContent="Record again" }
+$("again").onclick=()=>{
+  if(!saved&&!armed){ armed=true; $("again").textContent="Not saved. Tap again to delete"; return }
+  $("result").pause(); $("result").removeAttribute("src"); $("review").hidden=true; saved=true; blob=null; jump(0);
+};
+addEventListener("beforeunload",e=>{ if(!saved||state==="recording"||state==="paused"){ e.preventDefault(); e.returnValue="" } });
+
+/* ---------- controls ---------- */
+$("start").onclick=openCamera;
+$("rec").onclick=()=>state==="idle"?startCountdown():stopRecording();
+$("play").onclick=()=>{
+  if(state==="recording") pauseRecording();
+  else if(state==="paused") resumeRecording();
+  else setScroll(!scrolling);
+};
+$("top").onclick=()=>jump(0);
+$("flip").onclick=()=>{ facing=facing==="user"?"environment":"user"; openCamera() };
+const speed=d=>{ cfg.wpm=Math.min(240,Math.max(50,cfg.wpm+d)); saveCfg(); applyCfg() };
+$("slower").onclick=()=>speed(-10); $("faster").onclick=()=>speed(10);
+document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{ cfg.ratio=b.dataset.r; saveCfg(); applyCfg() });
+$("scriptBtn").onclick=$("gateScript").onclick=()=>{ setScroll(false); $("scriptSheet").hidden=false };
+$("setBtn").onclick=()=>{ setScroll(false); $("setSheet").hidden=false };
+document.querySelectorAll(".sheet").forEach(s=>s.addEventListener("click",e=>{ if(e.target===s||e.target.closest("[data-close]")) s.hidden=true }));
+$("script").oninput=e=>{ store.set("tp.script",e.target.value); setScript(e.target.value) };
+let clearArmed=0;
+$("clear").onclick=()=>{
+  if(Date.now()-clearArmed>3000){ clearArmed=Date.now(); return toast("Tap Clear again to erase the script.") }
+  $("script").value=""; store.set("tp.script",""); setScript("");
+};
+$("voiceBtn").onclick=()=>setTrack({off:"voice",voice:"words",words:"off"}[cfg.track]);
+$("track").onchange=e=>setTrack(e.target.value);
+$("lang").onchange=e=>{ cfg.lang=e.target.value; saveCfg(); if(scrolling&&cfg.track==="words") startWords() };
+for(const k of ["wpm","size","box","dim","delay","quality","sens"]){
+  $(k).addEventListener("input",e=>{ cfg[k]=+e.target.value; saveCfg(); applyCfg() });
+}
+$("quality").addEventListener("change",()=>{ if(stream) openCamera() });
+$("mirror").onchange=e=>{ cfg.mirror=e.target.checked; saveCfg(); applyCfg() };
+addEventListener("keydown",e=>{                      // keyboard or Bluetooth remote
+  if(e.target.matches("textarea,input,select,button")) return;
+  if(e.code==="Space"){ e.preventDefault(); setScroll(!scrolling) }
+  if(e.code==="ArrowUp") speed(5);
+  if(e.code==="ArrowDown") speed(-5);
+});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){ if(state==="counting") stopRecording(); else pauseRecording() }
+  else{
+    audio?.ctx.resume().catch(()=>{});
+    if(state==="paused"){ lockScreen(); toast("Paused while you were away. Tap Resume.") }
+  }
+});
+new ResizeObserver(layout).observe($("stage"));
+
+const first=store.get("tp.script") ?? SAMPLE;
+$("script").value=first; setScript(first); applyCfg(); buttons();
+document.fonts?.ready.then(layout);
+</script>
+</body>
+</html>
